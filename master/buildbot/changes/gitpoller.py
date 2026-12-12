@@ -522,8 +522,8 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
         previous_last_rev = dict(self.lastRev)
         resetting_baseline = False
         checked_object_format = False
-        all_refs_resolved = True
         revs = {}
+        all_refs_resolved = True
         log.msg(f'gitpoller: processing changes from "{self.repourl}"')
         for ref in refs:
             branch = ref if not trim_ref_head else self._trim_prefix(ref, 'refs/heads/')
@@ -554,21 +554,7 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 all_refs_resolved = False
                 log.err(_why=f"trying to poll branch {branch} of {self.repourl}")
 
-        if not all_refs_resolved and not resetting_baseline and not revs and previous_last_rev:
-            # If a format transition was interrupted before any ref resolved, keep the previous
-            # baseline intact so the next poll resets cleanly instead of storing {}.
-            workdir_fmt = self.object_format
-            if workdir_fmt is None:
-                workdir_fmt = yield self._detect_workdir_object_format()
-            if workdir_fmt is None or _has_incompatible_object_format(
-                workdir_fmt, previous_last_rev
-            ):
-                self.lastRev = previous_last_rev
-                return
-
-        if resetting_baseline and not all_refs_resolved:
-            # Keep the previous baseline intact when a format transition does not
-            # resolve every ref, so the next poll retries cleanly.
+        if not all_refs_resolved and (resetting_baseline or (previous_last_rev and not revs)):
             self.lastRev = previous_last_rev
             return
 
@@ -580,7 +566,6 @@ class GitPoller(base.ReconfigurablePollingChangeSource, StateMixin, GitMixin):
                 raise
             self.lastRev = revs
             return
-
         self.lastRev = revs
         yield self.setState('lastRev', self.lastRev)
 
